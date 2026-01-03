@@ -2,10 +2,16 @@
 __pycache__/
 *.py[cod]
 *$py.class
-
+logs/
+文献综述/
+兼职/
+.kiro/
+TNNLS/
+sequence_analysis_review/
+results_csv/
 # C extensions
 *.so
-
+ignore/
 # Distribution / packaging
 .Python
 build/
@@ -20,6 +26,7 @@ parts/
 sdist/
 var/
 wheels/
+answers/
 pip-wheel-metadata/
 share/python-wheels/
 *.egg-info/

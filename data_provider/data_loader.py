@@ -14,6 +14,7 @@ import warnings
 from utils.augmentation import run_augmentation_single
 from datasets import load_dataset
 from huggingface_hub import hf_hub_download
+import pyarrow.feather as feather
 warnings.filterwarnings('ignore')
 
 HUGGINGFACE_REPO = "thuml/Time-Series-Library"
@@ -848,3 +849,89 @@ class UEAloader(Dataset):
 
     def __len__(self):
         return len(self.all_IDs)
+
+
+class Dataset_SpecData(Dataset):
+    """
+    Dataset for astronomical spectral data
+    Features: spectral flux values at different wavelengths
+    Labels: stellar parameters (Teff, logg, FeH, etc.)
+    """
+    def __init__(self, args, root_path, flag='train', size=None,
+                 features='S', data_path=None, target='Teff', 
+                 scale=True, timeenc=0, freq='h', seasonal_patterns=None):
+        self.args = args
+        self.seq_len = size[0] if size else 96
+        self.label_len = size[1] if size else 48
+        self.pred_len = size[2] if size else 96
+        
+        assert flag in ['train', 'val', 'test']
+        self.flag = flag
+        self.set_type = {'train': 0, 'val': 1, 'test': 2}[flag]
+        
+        self.features = features
+        self.target = target
+        self.scale = scale
+        self.root_path = root_path
+        
+        self.__read_data__()
+    
+    def __read_data__(self):
+        self.scaler = StandardScaler()
+        self.label_scaler = StandardScaler()
+        
+        # 读取特征和标签
+        feature_path = os.path.join(self.root_path, self.flag, 'feature.feather')
+        label_path = os.path.join(self.root_path, self.flag, 'labels.csv')
+        
+        if not os.path.exists(feature_path) or not os.path.exists(label_path):
+             raise FileNotFoundError(f"Data files not found in {os.path.join(self.root_path, self.flag)}")
+        
+        features_df = feather.read_feather(feature_path)
+        labels_df = pd.read_csv(label_path)
+        
+        # 移除obsid列，只保留光谱数据
+        feature_cols = [col for col in features_df.columns if col != 'obsid']
+        self.data_x = features_df[feature_cols].values
+        
+        # 提取目标标签
+        target_cols = ['Teff', 'logg', 'FeH', 'CFe']
+        available_cols = [col for col in target_cols if col in labels_df.columns]
+        
+        if not available_cols:
+             if self.target in labels_df.columns:
+                 available_cols = [self.target]
+             else:
+                 available_cols = labels_df.columns[-1:]
+        
+        self.data_y = labels_df[available_cols].values
+        
+        # 标准化
+        if self.scale:
+            self.scaler.fit(self.data_x)
+            self.data_x = self.scaler.transform(self.data_x)
+            
+            self.label_scaler.fit(self.data_y)
+            self.data_y = self.label_scaler.transform(self.data_y)
+        
+        # Reshape to (N, L, 1)
+        self.data_x = self.data_x[:, :, np.newaxis]
+    
+    def __getitem__(self, index):
+        seq_x = self.data_x[index]
+        seq_y = self.data_y[index]
+        
+        # Dummy marks
+        seq_x_mark = torch.zeros((seq_x.shape[0], 4))
+        seq_y_mark = torch.zeros((seq_x.shape[0], 4))
+        
+        return torch.FloatTensor(seq_x), torch.FloatTensor(seq_y), seq_x_mark, seq_y_mark
+    
+    def __len__(self):
+        return len(self.data_x)
+
+    def inverse_transform(self, data):
+        return self.scaler.inverse_transform(data)
+
+    def inverse_transform_label(self, data):
+        return self.label_scaler.inverse_transform(data)

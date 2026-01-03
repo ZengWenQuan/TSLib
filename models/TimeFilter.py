@@ -104,7 +104,7 @@ class Model(nn.Module):
         # De-Normalization
         x = self.norm(x, 'denorm')
 
-        return x
+        return x ,moe_loss
 
     def imputation(self, x, x_mark_enc, x_dec, x_mark_dec, mask):
         # x: [B, T, C]
@@ -162,7 +162,7 @@ class Model(nn.Module):
 
     def forward(self, x_enc, x_mark_enc, x_dec, x_mark_dec, mask=None):
         if self.task_name == 'long_term_forecast' or self.task_name == 'short_term_forecast':
-            dec_out = self.forecast(x_enc, x_mark_enc, x_dec, x_mark_dec)
+            dec_out ,moe_loss = self.forecast(x_enc, x_mark_enc, x_dec, x_mark_dec)
             return dec_out[:, -self.pred_len:, :]  # [B, L, D]
         if self.task_name == 'imputation':
             dec_out = self.imputation(

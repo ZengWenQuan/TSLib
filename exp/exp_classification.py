@@ -110,6 +110,13 @@ class Exp_Classification(Exp_Basic):
 
                 outputs = self.model(batch_x, padding_mask, None, None)
                 loss = criterion(outputs, label.long().squeeze(-1))
+                
+                # Add causal loss for CausalTimeNet
+                if hasattr(self.model, 'get_causal_loss'):
+                    causal_loss = self.model.get_causal_loss()
+                    if causal_loss is not None and torch.is_tensor(causal_loss):
+                        loss = loss + causal_loss
+                
                 train_loss.append(loss.item())
 
                 if (i + 1) % 100 == 0:

@@ -176,7 +176,7 @@ class Model(nn.Module):
         dec_out = self.head(enc_out)  # z: [bs x nvars x target_window]
         dec_out = dec_out.permute(0, 2, 1)
 
-        if self.use_norm:
+        if self.use_norm and self.task_name != 'external_regression':
             # De-Normalization from Non-stationary Transformer
             dec_out = dec_out * (stdev[:, 0, -1:].unsqueeze(1).repeat(1, self.pred_len, 1))
             dec_out = dec_out + (means[:, 0, -1:].unsqueeze(1).repeat(1, self.pred_len, 1))
@@ -206,7 +206,7 @@ class Model(nn.Module):
         dec_out = self.head(enc_out)  # z: [bs x nvars x target_window]
         dec_out = dec_out.permute(0, 2, 1)
 
-        if self.use_norm:
+        if self.use_norm and self.task_name != 'external_regression':
             # De-Normalization from Non-stationary Transformer
             dec_out = dec_out * (stdev[:, 0, :].unsqueeze(1).repeat(1, self.pred_len, 1))
             dec_out = dec_out + (means[:, 0, :].unsqueeze(1).repeat(1, self.pred_len, 1))
@@ -214,12 +214,14 @@ class Model(nn.Module):
         return dec_out
 
     def forward(self, x_enc, x_mark_enc, x_dec, x_mark_dec, mask=None):
-        if self.task_name == 'long_term_forecast' or self.task_name == 'short_term_forecast':
+        if self.task_name == 'long_term_forecast' or self.task_name == 'short_term_forecast' or self.task_name == 'external_regression':
             if self.features == 'M':
                 dec_out = self.forecast_multi(x_enc, x_mark_enc, x_dec, x_mark_dec)
-                return dec_out[:, -self.pred_len:, :]  # [B, L, D]
             else:
                 dec_out = self.forecast(x_enc, x_mark_enc, x_dec, x_mark_dec)
+            
+            if self.task_name == 'external_regression':
+                return dec_out
+            else:
                 return dec_out[:, -self.pred_len:, :]  # [B, L, D]
-        else:
-            return None
+        return None

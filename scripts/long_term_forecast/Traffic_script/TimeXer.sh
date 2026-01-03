@@ -1,4 +1,4 @@
-export CUDA_VISIBLE_DEVICES=3
+export CUDA_VISIBLE_DEVICES=0
 
 model_name=TimeXer
 
@@ -22,7 +22,7 @@ python -u run.py \
   --d_model 512 \
   --d_ff 512 \
   --des 'Exp' \
-  --batch_size 16 \
+  --batch_size 4 \
   --learning_rate 0.001 \
   --itr 1
 

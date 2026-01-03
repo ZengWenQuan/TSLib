@@ -122,6 +122,13 @@ class Exp_Imputation(Exp_Basic):
                 mask = mask[:, :, f_dim:]
 
                 loss = criterion(outputs[mask == 0], batch_x[mask == 0])
+                
+                # Add causal loss for CausalTimeNet
+                if hasattr(self.model, 'get_causal_loss'):
+                    causal_loss = self.model.get_causal_loss()
+                    if causal_loss is not None and torch.is_tensor(causal_loss):
+                        loss = loss + causal_loss
+                
                 train_loss.append(loss.item())
 
                 if (i + 1) % 100 == 0:

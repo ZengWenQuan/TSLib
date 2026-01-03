@@ -52,6 +52,10 @@ class Model(nn.Module):
             self.projection = nn.Linear(
                 configs.enc_in * configs.seq_len, configs.num_class)
 
+        # For external regression task
+        if self.task_name == 'external_regression':
+            self.regression_head = nn.Linear(self.seq_len * self.channels, self.pred_len)
+
     def encoder(self, x):
         seasonal_init, trend_init = self.decompsition(x)
         seasonal_init, trend_init = seasonal_init.permute(
@@ -93,6 +97,12 @@ class Model(nn.Module):
         # (batch_size, num_classes)
         output = self.projection(output)
         return output
+    
+    def external_regression(self, x_enc):
+        # Flatten and apply regression head
+        x_flat = x_enc.reshape(x_enc.shape[0], -1)
+        output = self.regression_head(x_flat)
+        return output
 
     def forward(self, x_enc, x_mark_enc, x_dec, x_mark_dec, mask=None):
         if self.task_name == 'long_term_forecast' or self.task_name == 'short_term_forecast':
@@ -107,4 +117,7 @@ class Model(nn.Module):
         if self.task_name == 'classification':
             dec_out = self.classification(x_enc)
             return dec_out  # [B, N]
+        if self.task_name == 'external_regression':
+            dec_out = self.external_regression(x_enc)
+            return dec_out # [B, K]
         return None

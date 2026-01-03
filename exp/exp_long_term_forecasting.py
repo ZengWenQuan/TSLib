@@ -119,7 +119,23 @@ class Exp_Long_Term_Forecast(Exp_Basic):
                         f_dim = -1 if self.args.features == 'MS' else 0
                         outputs = outputs[:, -self.args.pred_len:, f_dim:]
                         batch_y = batch_y[:, -self.args.pred_len:, f_dim:].to(self.device)
+                        # alpha = 0.05
                         loss = criterion(outputs, batch_y)
+                        
+                        # Add causal loss for CausalTimeNet
+                        if hasattr(self.model, 'get_causal_loss'):
+                            causal_loss = self.model.get_causal_loss()
+                            if causal_loss is not None and torch.is_tensor(causal_loss):
+                                loss = loss + causal_loss
+                        
+                        # Compute amplitude loss if model supports it (e.g., TwinFormer)
+                        # if hasattr(self.model, 'compute_amplitude_loss'):
+                        #     self.model.compute_amplitude_loss(outputs, batch_y)
+                        # # Add auxiliary loss if model supports it (e.g., TwinFormer)
+                        # if hasattr(self.model, 'get_auxiliary_loss'):
+                        #     aux_loss = self.model.get_auxiliary_loss()
+                        #     if aux_loss is not None and aux_loss != 0.0:
+                        #         loss = loss + aux_loss
                         train_loss.append(loss.item())
                 else:
                     outputs = self.model(batch_x, batch_x_mark, dec_inp, batch_y_mark)
@@ -128,6 +144,21 @@ class Exp_Long_Term_Forecast(Exp_Basic):
                     outputs = outputs[:, -self.args.pred_len:, f_dim:]
                     batch_y = batch_y[:, -self.args.pred_len:, f_dim:].to(self.device)
                     loss = criterion(outputs, batch_y)
+                    
+                    # Add causal loss for CausalTimeNet
+                    if hasattr(self.model, 'get_causal_loss'):
+                        causal_loss = self.model.get_causal_loss()
+                        if causal_loss is not None and torch.is_tensor(causal_loss):
+                            loss = loss + causal_loss
+                    
+                    # Compute amplitude loss if model supports it (e.g., TwinFormer)
+                    # if hasattr(self.model, 'compute_amplitude_loss'):
+                    #     self.model.compute_amplitude_loss(outputs, batch_y)
+                    # # Add auxiliary loss if model supports it (e.g., TwinFormer)
+                    # if hasattr(self.model, 'get_auxiliary_loss'):
+                    #     aux_loss = self.model.get_auxiliary_loss()
+                    #     if aux_loss is not None and aux_loss != 0.0:
+                    #         loss = loss + aux_loss
                     train_loss.append(loss.item())
 
                 if (i + 1) % 100 == 0:

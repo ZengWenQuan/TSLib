@@ -1,0 +1,163 @@
+export CUDA_VISIBLE_DEVICES=0
+
+model_name=DenoisingTimeFormer
+
+# ETTh1 Imputation - 12.5% missing rate (light denoising for clean imputation)
+python -u run.py \
+  --task_name imputation \
+  --is_training 1 \
+  --root_path ./dataset/ETT-small/ \
+  --data_path ETTh1.csv \
+  --model_id ETTh1_mask_0.125 \
+  --model $model_name \
+  --data ETTh1 \
+  --features M \
+  --seq_len 96 \
+  --label_len 0 \
+  --pred_len 0 \
+  --e_layers 3 \
+  --n_heads 8 \
+  --enc_in 7 \
+  --dec_in 7 \
+  --c_out 7 \
+  --d_model 256 \
+  --batch_size 16 \
+  --learning_rate 0.0005 \
+  --dropout 0.1 \
+  --mask_rate 0.125 \
+  --enable_denoising 1 \
+  --denoising_layers 2 \
+  --noise_window 12 \
+  --denoising_strength 0.8 \
+  --feature_enhancement 1 \
+  --denoising_loss_weight 0.05 \
+  --feature_loss_weight 0.03 \
+  --smoothness_loss_weight 0.005 \
+  --wavelet_levels 2 \
+  --trend_window 16 \
+  --seasonal_periods 12 24 \
+  --use_norm 0 \
+  --train_epochs 20 \
+  --patience 5 \
+  --des 'DenoisingTimeFormer-Imputation-12.5' \
+  --itr 1
+
+# ETTh1 Imputation - 25% missing rate (moderate denoising)
+python -u run.py \
+  --task_name imputation \
+  --is_training 1 \
+  --root_path ./dataset/ETT-small/ \
+  --data_path ETTh1.csv \
+  --model_id ETTh1_mask_0.25 \
+  --model $model_name \
+  --data ETTh1 \
+  --features M \
+  --seq_len 96 \
+  --label_len 0 \
+  --pred_len 0 \
+  --e_layers 4 \
+  --n_heads 8 \
+  --enc_in 7 \
+  --dec_in 7 \
+  --c_out 7 \
+  --d_model 320 \
+  --batch_size 16 \
+  --learning_rate 0.0003 \
+  --dropout 0.15 \
+  --mask_rate 0.25 \
+  --enable_denoising 1 \
+  --denoising_layers 3 \
+  --noise_window 16 \
+  --denoising_strength 1.0 \
+  --feature_enhancement 1 \
+  --denoising_loss_weight 0.08 \
+  --feature_loss_weight 0.05 \
+  --smoothness_loss_weight 0.01 \
+  --wavelet_levels 3 \
+  --trend_window 24 \
+  --seasonal_periods 12 24 48 \
+  --use_norm 0 \
+  --train_epochs 25 \
+  --patience 7 \
+  --des 'DenoisingTimeFormer-Imputation-25' \
+  --itr 1
+
+# ETTh1 Imputation - 37.5% missing rate (strong denoising)
+python -u run.py \
+  --task_name imputation \
+  --is_training 1 \
+  --root_path ./dataset/ETT-small/ \
+  --data_path ETTh1.csv \
+  --model_id ETTh1_mask_0.375 \
+  --model $model_name \
+  --data ETTh1 \
+  --features M \
+  --seq_len 96 \
+  --label_len 0 \
+  --pred_len 0 \
+  --e_layers 5 \
+  --n_heads 8 \
+  --enc_in 7 \
+  --dec_in 7 \
+  --c_out 7 \
+  --d_model 384 \
+  --batch_size 12 \
+  --learning_rate 0.0002 \
+  --dropout 0.2 \
+  --mask_rate 0.375 \
+  --enable_denoising 1 \
+  --denoising_layers 4 \
+  --noise_window 20 \
+  --denoising_strength 1.3 \
+  --feature_enhancement 1 \
+  --denoising_loss_weight 0.12 \
+  --feature_loss_weight 0.08 \
+  --smoothness_loss_weight 0.02 \
+  --wavelet_levels 4 \
+  --trend_window 32 \
+  --seasonal_periods 12 24 48 \
+  --use_norm 0 \
+  --train_epochs 30 \
+  --patience 10 \
+  --des 'DenoisingTimeFormer-Imputation-37.5' \
+  --itr 1
+
+# ETTh1 Imputation - 50% missing rate (maximum denoising)
+python -u run.py \
+  --task_name imputation \
+  --is_training 1 \
+  --root_path ./dataset/ETT-small/ \
+  --data_path ETTh1.csv \
+  --model_id ETTh1_mask_0.5 \
+  --model $model_name \
+  --data ETTh1 \
+  --features M \
+  --seq_len 96 \
+  --label_len 0 \
+  --pred_len 0 \
+  --e_layers 6 \
+  --n_heads 8 \
+  --enc_in 7 \
+  --dec_in 7 \
+  --c_out 7 \
+  --d_model 512 \
+  --batch_size 8 \
+  --learning_rate 0.0001 \
+  --dropout 0.25 \
+  --mask_rate 0.5 \
+  --enable_denoising 1 \
+  --denoising_layers 5 \
+  --noise_window 24 \
+  --denoising_strength 1.8 \
+  --feature_enhancement 1 \
+  --denoising_loss_weight 0.2 \
+  --feature_loss_weight 0.12 \
+  --smoothness_loss_weight 0.03 \
+  --wavelet_levels 5 \
+  --trend_window 48 \
+  --seasonal_periods 12 24 48 96 \
+  --use_norm 0 \
+  --train_epochs 40 \
+  --patience 15 \
+  --des 'DenoisingTimeFormer-Imputation-50' \
+  --itr 1
