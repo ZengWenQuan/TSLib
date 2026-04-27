@@ -300,3 +300,54 @@ class TwoStageAttentionLayer(nn.Module):
         final_out = rearrange(dim_enc, '(b seg_num) ts_d d_model -> b ts_d seg_num d_model', b=batch)
 
         return final_out
+
+class MoAttention(nn.Module):
+    def __init__(self, attention, n_heads, d_model, d_trans, d_compress, d_input, d_fold, d_key=None, d_value=None):
+        """
+        :param mode: mode to be transformed (enhanced and compressed)
+        :param d_model: base d
+        :param d_trans: transform dimension
+        :param d_compress: compression dimension
+        :param d_input: dimension size to be transformed/enhanced and compressed
+        """
+
+        super(MoAttention, self).__init__()
+        d_value = d_model // n_heads if d_value is None else d_value
+        d_key = d_model // n_heads if d_key is None else d_key
+
+        # self.mode = mode
+        self.n_heads = n_heads
+        self.inner_attention = attention
+        self.q_proj = nn.Linear(d_model, d_key * n_heads)  
+        self.k_proj = nn.Linear(d_model, d_key * n_heads)
+        self.v_proj = nn.Linear(d_model, d_value * n_heads)
+        self.out_proj = nn.Linear(d_value * n_heads, d_fold)
+
+        self.atten_drop = nn.Dropout(0.)
+        self.t_factor = nn.Parameter(torch.empty(d_input, d_trans))
+        nn.init.orthogonal_(self.t_factor)
+        self.c_factor = nn.Parameter(torch.empty(d_trans, d_compress))
+        nn.init.orthogonal_(self.c_factor)
+
+    def mode_transform(self, X):
+        factor = self.t_factor @ self.c_factor
+        X_trans = torch.matmul(X.transpose(1, 2), factor).transpose(1, 2)  # (B, d_compress, d_model)
+
+        return X_trans, factor
+
+    def forward(self, I):
+        H = self.n_heads
+        I_trans, factor = self.mode_transform(I)
+        B, D_c, _ = I_trans.shape
+
+        queries = self.q_proj(I_trans).view(B, D_c, H, -1)
+        keys = self.k_proj(I_trans).view(B, D_c, H, -1)
+        values = self.v_proj(I_trans).view(B, D_c, H, -1)
+
+        out, atten = self.inner_attention(queries, keys, values)
+        out = out.view(B, D_c, -1)
+        out = self.atten_drop(self.out_proj(out))  # (B, D_c, d_fold)
+
+        return out, atten, factor
+
+

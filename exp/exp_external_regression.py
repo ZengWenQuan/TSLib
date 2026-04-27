@@ -151,8 +151,13 @@ class Exp_External_Regression(Exp_Basic):
         return self.model
 
     def test(self, setting, test=0):
-        # Default to val set if test not explicitly separate or handled by data_provider logic
-        test_data, test_loader = self._get_data(flag='val')
+        if test:
+           print("Loading Test Data...")
+           test_data, test_loader = self._get_data(flag='test')
+        else:
+           # During training validation check, we might want val data, but usually 'test' func is called after training for final eval.
+           # Let's default to test.
+           test_data, test_loader = self._get_data(flag='test')
         
         if test:
             print('loading model')
@@ -202,17 +207,22 @@ class Exp_External_Regression(Exp_Basic):
         f = open("result_external_regression.txt", 'a')
         f.write(setting + "  \n")
         
+        
         metrics_all = []
+        var_names = ['Teff', 'logg', 'FeH', 'CFe'] # Fixed order from Dataset_SpecData
         
         for i in range(preds.shape[1]):
             pred_i = preds[:, i]
             true_i = trues[:, i]
             mae, mse, rmse, mape, mspe = metric(pred_i, true_i)
-            print(f"Variable {i}: MSE={mse:.5f}, MAE={mae:.5f}")
-            f.write(f"Variable {i}: MSE={mse:.5f}, MAE={mae:.5f}\n")
+            
+            var_name = var_names[i] if i < len(var_names) else f"Variable {i}"
+            print(f"{var_name}: MSE={mse:.5f}, MAE={mae:.5f}")
+            f.write(f"{var_name}: MSE={mse:.5f}, MAE={mae:.5f}\n")
             metrics_all.append([mae, mse, rmse, mape, mspe])
             
         f.write('\n')
+
         f.close()
         
         np.save(folder_path + 'metrics.npy', np.array(metrics_all))

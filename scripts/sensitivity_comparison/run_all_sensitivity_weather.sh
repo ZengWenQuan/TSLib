@@ -64,16 +64,16 @@ run_patch_len_task() {
 export -f run_patch_len_task
 export BASE_LOG_DIR DATASET_PATH DATA_FILE DATA_NAME FEATURES PRED_LEN LABEL_LEN ENC_IN DEC_IN C_OUT
 
-echo "--- [1/2] Varying Patch Length for MSTFN, PatchTST, TimeXer, TimeFilter ---"
-job_count=0
-for model in MSTFN_LGD_VarHead PatchTST TimeXer TimeFilter; do
-  for pl in 8 16 24 32 48; do
-    run_patch_len_task $model $pl &
-    job_count=$((job_count + 1))
-    if [ $((job_count % PARALLEL_JOBS)) -eq 0 ]; then wait; fi
-  done
-done
-wait
+# echo "--- [1/2] Varying Patch Length for MSTFN, PatchTST, TimeXer, TimeFilter ---"
+# job_count=0
+# for model in MSTFN_LGD_VarHead PatchTST TimeXer TimeFilter; do
+#   for pl in 8 16 24 32 48; do
+#     run_patch_len_task $model $pl &
+#     job_count=$((job_count + 1))
+#     if [ $((job_count % PARALLEL_JOBS)) -eq 0 ]; then wait; fi
+#   done
+# done
+# wait
 
 # =================================================================
 # Task 2: Look-back Window Sensitivity Analysis
@@ -94,8 +94,6 @@ run_seq_len_task() {
         d_model=256; e_layers=1; d_layers=1; n_heads=8; d_ff=512; dropout=0.1; bs=32; patch_len=16; extra_args="--n_heads $n_heads --e_layers $e_layers" ;;
       "TimeFilter")
         d_model=128; e_layers=2; d_layers=1; n_heads=8; d_ff=256; dropout=0.3; bs=32; patch_len=48; learning_rate=0.0005; extra_args="--learning_rate $learning_rate" ;;
-      "DLinear")
-        d_model=512; dropout=0.1; bs=16; patch_len=16; extra_args="" ;;
     esac
 
     log_file="${BASE_LOG_DIR}/${model_name}_seq_len_${sl}.log"
@@ -120,8 +118,8 @@ export -f run_seq_len_task
 
 echo "--- [2/2] Varying Look-back Window for all 5 models ---"
 job_count=0
-for model in MSTFN_LGD_VarHead PatchTST TimeXer TimeFilter DLinear; do
-  for sl in 48 96 192 336 512 720; do
+for model in MSTFN_LGD_VarHead ; do
+  for sl in 192 336 ; do
     run_seq_len_task $model $sl &
     job_count=$((job_count + 1))
     if [ $((job_count % PARALLEL_JOBS)) -eq 0 ]; then wait; fi

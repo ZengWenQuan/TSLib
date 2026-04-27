@@ -1,7 +1,7 @@
 #!/bin/bash
 export CUDA_VISIBLE_DEVICES=0
 
-model_name=MSTFN_LGD_VarHead
+model_name=MSTFN_Ablation_GlobalAttn_NoPool
 
 for pred_len in 96 192 336 720; do
   python -u run.py \

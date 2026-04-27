@@ -5,6 +5,7 @@ from utils.metrics import metric
 import torch
 import torch.nn as nn
 from torch import optim
+from torch.optim import lr_scheduler
 import os
 import time
 import warnings
@@ -59,6 +60,10 @@ class Exp_Long_Term_Forecast(Exp_Basic):
                         outputs = self.model(batch_x, batch_x_mark, dec_inp, batch_y_mark)
                 else:
                     outputs = self.model(batch_x, batch_x_mark, dec_inp, batch_y_mark)
+                # Handle dictionary output for visualization models
+                if isinstance(outputs, dict):
+                    outputs = outputs['prediction']
+
                 f_dim = -1 if self.args.features == 'MS' else 0
                 outputs = outputs[:, -self.args.pred_len:, f_dim:]
                 batch_y = batch_y[:, -self.args.pred_len:, f_dim:].to(self.device)
@@ -72,6 +77,19 @@ class Exp_Long_Term_Forecast(Exp_Basic):
         total_loss = np.average(total_loss)
         self.model.train()
         return total_loss
+
+    def _compute_freq_loss(self, pred, true):
+        # pred, true: [Batch, Len, Dim]
+        # FFT along the time dimension (dim=1)
+        pred_freq = torch.fft.rfft(pred, dim=1)
+        true_freq = torch.fft.rfft(true, dim=1)
+        
+        # Calculate amplitude
+        pred_amp = torch.abs(pred_freq)
+        true_amp = torch.abs(true_freq)
+        
+        # L1 Loss on amplitudes
+        return nn.L1Loss()(pred_amp, true_amp)
 
     def train(self, setting):
         train_data, train_loader = self._get_data(flag='train')
@@ -89,6 +107,14 @@ class Exp_Long_Term_Forecast(Exp_Basic):
 
         model_optim = self._select_optimizer()
         criterion = self._select_criterion()
+        scheduler = None
+        if self.args.lradj == 'TST':
+            scheduler = lr_scheduler.OneCycleLR(
+                optimizer=model_optim,
+                steps_per_epoch=train_steps,
+                pct_start=self.args.pct_start,
+                epochs=self.args.train_epochs,
+                max_lr=self.args.learning_rate)
 
         if self.args.use_amp:
             scaler = torch.cuda.amp.GradScaler()
@@ -116,18 +142,29 @@ class Exp_Long_Term_Forecast(Exp_Basic):
                     with torch.cuda.amp.autocast():
                         outputs = self.model(batch_x, batch_x_mark, dec_inp, batch_y_mark)
 
-                        f_dim = -1 if self.args.features == 'MS' else 0
-                        outputs = outputs[:, -self.args.pred_len:, f_dim:]
-                        batch_y = batch_y[:, -self.args.pred_len:, f_dim:].to(self.device)
-                        # alpha = 0.05
-                        loss = criterion(outputs, batch_y)
+                        # Handle dictionary output for visualization models
+                        if isinstance(outputs, dict):
+                            loss_output = outputs['prediction']
+                        else:
+                            loss_output = outputs
                         
+                        f_dim = -1 if self.args.features == 'MS' else 0
+                        loss_output = loss_output[:, -self.args.pred_len:, f_dim:]
+                        batch_y = batch_y[:, -self.args.pred_len:, f_dim:].to(self.device)
+                        loss = criterion(loss_output, batch_y)                        
                         # Add causal loss for CausalTimeNet
                         if hasattr(self.model, 'get_causal_loss'):
                             causal_loss = self.model.get_causal_loss()
                             if causal_loss is not None and torch.is_tensor(causal_loss):
                                 loss = loss + causal_loss
                         
+                        # Frequency Loss
+                        if self.args.use_freq_loss:
+                            freq_loss = self._compute_freq_loss(loss_output, batch_y)
+                            # Update: Weighted Sum -> alpha * freq_loss + (1 - alpha) * mse_loss
+                            alpha = self.args.freq_loss_weight
+                            loss = (1 - alpha) * loss + alpha * freq_loss
+
                         # Compute amplitude loss if model supports it (e.g., TwinFormer)
                         # if hasattr(self.model, 'compute_amplitude_loss'):
                         #     self.model.compute_amplitude_loss(outputs, batch_y)
@@ -139,11 +176,16 @@ class Exp_Long_Term_Forecast(Exp_Basic):
                         train_loss.append(loss.item())
                 else:
                     outputs = self.model(batch_x, batch_x_mark, dec_inp, batch_y_mark)
-
+                    # Handle dictionary output for visualization models
+                    if isinstance(outputs, dict):
+                        loss_output = outputs['prediction']
+                    else:
+                        loss_output = outputs
+                        
                     f_dim = -1 if self.args.features == 'MS' else 0
-                    outputs = outputs[:, -self.args.pred_len:, f_dim:]
+                    loss_output = loss_output[:, -self.args.pred_len:, f_dim:]
                     batch_y = batch_y[:, -self.args.pred_len:, f_dim:].to(self.device)
-                    loss = criterion(outputs, batch_y)
+                    loss = criterion(loss_output, batch_y)
                     
                     # Add causal loss for CausalTimeNet
                     if hasattr(self.model, 'get_causal_loss'):
@@ -151,6 +193,13 @@ class Exp_Long_Term_Forecast(Exp_Basic):
                         if causal_loss is not None and torch.is_tensor(causal_loss):
                             loss = loss + causal_loss
                     
+                    # Frequency Loss (No AMP)
+                    if self.args.use_freq_loss:
+                        freq_loss = self._compute_freq_loss(loss_output, batch_y)
+                        # Update: Weighted Sum -> alpha * freq_loss + (1 - alpha) * mse_loss
+                        alpha = self.args.freq_loss_weight
+                        loss = (1 - alpha) * loss + alpha * freq_loss
+
                     # Compute amplitude loss if model supports it (e.g., TwinFormer)
                     # if hasattr(self.model, 'compute_amplitude_loss'):
                     #     self.model.compute_amplitude_loss(outputs, batch_y)
@@ -177,6 +226,10 @@ class Exp_Long_Term_Forecast(Exp_Basic):
                     loss.backward()
                     model_optim.step()
 
+                if self.args.lradj == 'TST':
+                    adjust_learning_rate(model_optim, epoch + 1, self.args, scheduler=scheduler, printout=False)
+                    scheduler.step()
+
             print("Epoch: {} cost time: {}".format(epoch + 1, time.time() - epoch_time))
             train_loss = np.average(train_loss)
             vali_loss = self.vali(vali_data, vali_loader, criterion)
@@ -189,7 +242,10 @@ class Exp_Long_Term_Forecast(Exp_Basic):
                 print("Early stopping")
                 break
 
-            adjust_learning_rate(model_optim, epoch + 1, self.args)
+            if self.args.lradj != 'TST':
+                adjust_learning_rate(model_optim, epoch + 1, self.args)
+            else:
+                print('Updating learning rate to {}'.format(scheduler.get_last_lr()[0]))
 
         best_model_path = path + '/' + 'checkpoint.pth'
         self.model.load_state_dict(torch.load(best_model_path))
@@ -226,6 +282,10 @@ class Exp_Long_Term_Forecast(Exp_Basic):
                         outputs = self.model(batch_x, batch_x_mark, dec_inp, batch_y_mark)
                 else:
                     outputs = self.model(batch_x, batch_x_mark, dec_inp, batch_y_mark)
+
+                # Handle dictionary output for visualization models
+                if isinstance(outputs, dict):
+                    outputs = outputs['prediction']
 
                 f_dim = -1 if self.args.features == 'MS' else 0
                 outputs = outputs[:, -self.args.pred_len:, :]

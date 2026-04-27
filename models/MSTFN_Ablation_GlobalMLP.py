@@ -1,9 +1,10 @@
 """
-MSTFN_LGD_VarHead: Variable-wise Independent Head
+MSTFN_Ablation_GlobalMLP: Global MLP instead of Statistics
 
 基于MSTFN_LGD_Simple，使用TimeXer风格的输出头:
 - 每个变量独立的输出头
 - Flatten + Linear投影
+- Global Flow改为: Flatten features -> MLP -> d_model
 """
 import torch
 import torch.nn as nn
@@ -44,11 +45,22 @@ class SimplePatchEmbedding(nn.Module):
 
 
 class UnifiedLGMixer(nn.Module):
-    def __init__(self, d_model, mlp_ratio=2, dropout=0.1):
+    def __init__(self, d_model, num_patches, mlp_ratio=2, dropout=0.1):
         super().__init__()
         self.local_conv = nn.Conv1d(d_model, d_model, 3, padding=1, groups=d_model)
         self.local_proj = nn.Conv1d(d_model, d_model, 1)
-        self.global_proj = nn.Linear(d_model * 2, d_model)
+        
+        # Global MLP: Flatten -> Linear -> GELU -> Linear -> d_model
+        # Direct projection from all patches to a single global vector
+        self.global_mlp = nn.Sequential(
+            nn.Flatten(start_dim=1), # Flatten [B, N, D] -> [B, N*D]
+            nn.Linear(num_patches * d_model, d_model * mlp_ratio),
+            nn.GELU(),
+            nn.Dropout(dropout),
+            nn.Linear(d_model * mlp_ratio, d_model),
+            nn.Dropout(dropout)
+        )
+        
         self.gate = nn.Linear(d_model, 1)
         self.channel_mix = nn.Sequential(
             nn.Linear(d_model, d_model * mlp_ratio),
@@ -62,14 +74,17 @@ class UnifiedLGMixer(nn.Module):
     
     def forward(self, x):
         B, N, D = x.shape
+        # Local
         x_t = x.transpose(1, 2)
         local_out = self.local_proj(self.local_conv(x_t)).transpose(1, 2)
-        mean = x.mean(dim=1, keepdim=True)
-        std = x.std(dim=1, keepdim=True)
-        global_stat = torch.cat([mean, std], dim=-1)
-        global_out = self.global_proj(global_stat).expand(-1, N, -1)
+        
+        # Global
+        global_out = self.global_mlp(x) # (B, D)
+        global_out = global_out.unsqueeze(1).expand(-1, N, -1) # (B, N, D)
+        
         gate = torch.sigmoid(self.gate(x))
         fused = gate * local_out + (1 - gate) * global_out
+        
         x = self.norm1(x + fused)
         x = self.norm2(x + self.channel_mix(x))
         return x
@@ -77,10 +92,11 @@ class UnifiedLGMixer(nn.Module):
 
 class Model(nn.Module):
     """
-    MSTFN_LGD_VarHead: Variable-wise Independent Head
+    MSTFN_Ablation_GlobalMLP: Global MLP Ablation
     
     - TimeXer风格的变量独立输出头
     - Flatten + Linear投影
+    - Global Flow: Flatten features -> MLP -> d_model
     """
     def __init__(self, configs):
         super().__init__()
@@ -97,7 +113,7 @@ class Model(nn.Module):
         self.pos_embedding = nn.Parameter(torch.randn(1, self.num_patches, configs.d_model) * 0.02)
         
         self.layers = nn.ModuleList([
-            UnifiedLGMixer(configs.d_model, 2, configs.dropout)
+            UnifiedLGMixer(configs.d_model, self.num_patches, 2, configs.dropout)
             for _ in range(self.num_layers)
         ])
         

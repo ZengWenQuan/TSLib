@@ -9,7 +9,7 @@ import math
 plt.switch_backend('agg')
 
 
-def adjust_learning_rate(optimizer, epoch, args):
+def adjust_learning_rate(optimizer, epoch, args, scheduler=None, printout=True):
     # lr = args.learning_rate * (0.2 ** (epoch // 2))
     if args.lradj == 'type1':
         lr_adjust = {epoch: args.learning_rate * (0.5 ** ((epoch - 1) // 1))}
@@ -22,11 +22,16 @@ def adjust_learning_rate(optimizer, epoch, args):
         lr_adjust = {epoch: args.learning_rate if epoch < 3 else args.learning_rate * (0.9 ** ((epoch - 3) // 1))}
     elif args.lradj == "cosine":
         lr_adjust = {epoch: args.learning_rate /2 * (1 + math.cos(epoch / args.train_epochs * math.pi))}
+    elif args.lradj == 'TST':
+        if scheduler is None:
+            return
+        lr_adjust = {epoch: scheduler.get_last_lr()[0]}
     if epoch in lr_adjust.keys():
         lr = lr_adjust[epoch]
         for param_group in optimizer.param_groups:
             param_group['lr'] = lr
-        print('Updating learning rate to {}'.format(lr))
+        if printout:
+            print('Updating learning rate to {}'.format(lr))
 
 
 class EarlyStopping:
@@ -118,3 +123,42 @@ def adjustment(gt, pred):
 
 def cal_accuracy(y_pred, y_true):
     return np.mean(y_pred == y_true)
+def ema_update(updated_value, new_value, decay=0.996, type='model'):
+    if type == 'model':
+        if decay == 0.0:
+            updated_value.load_state_dict(new_value.state_dict())
+            return updated_value
+
+        new_state_dict = new_value.state_dict()
+        old_state_dict = updated_value.state_dict()
+        for key in old_state_dict.keys():
+            old_state_dict[key].data.copy_(
+                old_state_dict[key].data * decay + new_state_dict[key].data * (1 - decay)
+            )
+        return updated_value
+    else:
+        return updated_value * decay + new_value * (1 - decay)
+
+
+def mean_filter(seq, window_size=10):
+    B, T, V  = seq.shape
+    seq_norm = []
+    seq_filter = []
+    stds = []
+    if T <= 2 * window_size:
+      print("window size is too long")  
+    for i in range(T):
+        seq_win = None
+        if i < window_size:
+            seq_win = seq[:, :i+window_size, :]
+        elif i >= T- 1 - window_size:
+            seq_win = seq[:, i-window_size:, :]
+        else: 
+            seq_win = seq[:, i-window_size:i+window_size, :]
+        mean = torch.mean(seq_win, dim=1)
+        std = torch.std(seq_win, dim=1)
+        seq_filter.append(mean)
+        seq_norm.append((seq[:, i, :] - mean) / (std + 1e-8))
+        stds.append(std)
+
+    return torch.stack(seq_norm, dim=1), torch.stack(seq_filter, dim=1), torch.stack(stds, dim=1)

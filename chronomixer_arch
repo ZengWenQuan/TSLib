@@ -1,0 +1,51 @@
+// ChronoMixer Architecture
+digraph ChronoMixer {
+	nodesep=0.6 rankdir=TB ranksep=0.5 splines=ortho
+	node [fontname=Helvetica penwidth=1.5 shape=rect style="filled,rounded"]
+	edge [fontname=Helvetica fontsize=10]
+	Input [label="Input Token
+[B, N, D]" shape=plaintext style=""]
+	subgraph cluster_local {
+		style=invis
+		DWConv [label="DWConv
+(Depthwise)" color="#6C8EBF" fillcolor="#DAE8FC"]
+		PWConv [label="PWConv
+(Pointwise)" color="#6C8EBF" fillcolor="#DAE8FC"]
+		DWConv -> PWConv
+	}
+	subgraph cluster_gate {
+		style=invis
+		ContextGate [label="Context Gate
+(Proj + Pool + MLP)" color="#D79B00" fillcolor="#FFE6CC"]
+		Sigmoid [label="σ" color=black fillcolor=white fixedsize=true shape=circle width=0.4]
+		ContextGate -> Sigmoid
+	}
+	subgraph cluster_global {
+		style=invis
+		GlobalAttn [label="Global Attention
+(Self-Attn)" color="#D79B00" fillcolor="#FFE6CC"]
+	}
+	Input -> DWConv [label=local]
+	Input -> ContextGate [label=gate]
+	Input -> GlobalAttn [label=global]
+	Mul1 [label="⊙" fillcolor=white fixedsize=true shape=circle width=0.4]
+	Mul2 [label="⊙" fillcolor=white fixedsize=true shape=circle width=0.4]
+	Add1 [label="⊕" fillcolor=white fixedsize=true shape=circle width=0.4]
+	PWConv -> Mul1
+	Sigmoid -> Mul1 [label=g]
+	GlobalAttn -> Mul2
+	Sigmoid -> Mul2 [label="1-g"]
+	Mul1 -> Add1
+	Mul2 -> Add1
+	AddNorm1 [label="Add & Norm" color="#82B366" fillcolor="#D5E8D4"]
+	FFN [label=FFN color="#D79B00" fillcolor="#FFE6CC"]
+	AddNorm2 [label="Add & Norm" color="#82B366" fillcolor="#D5E8D4"]
+	Add1 -> AddNorm1
+	Input -> AddNorm1 [color=gray constraint=false style=dashed]
+	AddNorm1 -> FFN
+	FFN -> AddNorm2
+	AddNorm1 -> AddNorm2 [color=gray constraint=false style=dashed]
+	Output [label="Output
+[B, N, D]" shape=plaintext style=""]
+	AddNorm2 -> Output
+}

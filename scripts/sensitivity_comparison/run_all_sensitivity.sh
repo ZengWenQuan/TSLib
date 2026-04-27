@@ -86,9 +86,6 @@ run_seq_len_task() {
         d_model=512; e_layers=1; d_layers=1; n_heads=2; d_ff=2048; dropout=0.1; bs=128; patch_len=16; extra_args="--n_heads $n_heads --e_layers $e_layers" ;; 
       "TimeXer")
         d_model=256; e_layers=1; d_layers=1; n_heads=8; d_ff=2048; dropout=0.1; bs=4; patch_len=16; extra_args="--n_heads $n_heads --e_layers $e_layers" ;; 
-      "DLinear")
-        # DLinear has fewer relevant hyperparameters
-        d_model=512; dropout=0.1; bs=32; patch_len=16; extra_args="" ;; 
     esac
 
     log_file="${BASE_LOG_DIR}/${model_name}_seq_len_${sl}.log"
@@ -110,9 +107,9 @@ run_seq_len_task() {
 }
 export -f run_seq_len_task
 
-# echo "--- [2/2] Varying Look-back Window for all 4 models ---"
+# echo "--- [2/2] Varying Look-back Window for all 3 baseline models ---"
 # job_count=0
-# for model in MSTFN_LGD_VarHead PatchTST TimeXer DLinear; do
+# for model in MSTFN_LGD_VarHead PatchTST TimeXer; do
 #   for sl in 512 720 ; do
 #     run_seq_len_task $model $sl &
 #     job_count=$((job_count + 1))
